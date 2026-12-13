@@ -17,7 +17,21 @@ La logique métier (`dags/common/taxi.py`, 175 lignes) et le projet dbt sont **l
 | Préparation nécessaire avant `dag.test()` / `materialize()` | `airflow db migrate` + `airflow dags reserialize` | aucune (instance éphémère) |
 | Taille de l'environnement Python installé | environ 560 Mo | environ 630 Mo (dbt compris) |
 
-> Mesures faites sur une machine Linux à 2 cœurs. À refaire sur vos PC et à compléter avec le temps de reconstruction mesuré par le bootstrap : ______ min.
+> Les mesures du tableau ci-dessus ont été prises sur une machine Linux à 2 cœurs.
+
+### Mesures sur la plateforme réelle (k3d, Windows, Docker Desktop, 13/12/2026)
+
+| Mesure | Valeur |
+|---|---|
+| Reconstruction complète depuis Git (cluster vide → 6 applications Synced/Healthy) | **17 min 48 s**, une commande, aucune intervention manuelle |
+| Relance du bootstrap sur une plateforme existante (idempotence) | **52 s**, rien de modifié |
+| Données traitées (NYC Green Taxi, janvier à juin 2024) | **339 763 courses**, 6 runs d'ingestion et 6 runs dbt, tous en succès |
+| Durée d'un run d'ingestion (`land` → `validate` → `publish`) | environ **35 s**, dont 5 à 8 s par tâche |
+| Démarrage d'un pod de tâche (KubernetesExecutor) | environ **1 s**, de `Pending` à `Running` |
+| Correction automatique d'une dérive (self-heal Argo CD) | moins d'**1 min** |
+| Détection d'un dépassement de SLA (`sla_demo` : 98 s pour un SLA de 60 s) | alerte Prometheus `AirflowDagRunSlaMiss` en FIRING en environ 2 min |
+
+La version Dagster n'a pas été déployée sur Kubernetes : elle est exécutée et testée en CI (`dagster-tests`). Avec Dagster, chaque modification du code demanderait en plus de construire une nouvelle image Docker (voir §4).
 
 ## 1. Écriture du pipeline
 

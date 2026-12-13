@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - grafana-admin-external-secret.yaml
+configMapGenerator:
+  - name: grafana-dashboard-airflow
+    files:
+      - dashboards/airflow.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

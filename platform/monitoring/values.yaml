@@ -1,0 +1,41 @@
+# kube-prometheus-stack allégé pour un cluster k3d local
+alertmanager:
+  enabled: false          # les alertes restent visibles dans Prometheus et Grafana
+
+nodeExporter:
+  enabled: false          # inutile dans k3d (conteneurs Docker)
+
+prometheus:
+  prometheusSpec:
+    retention: 3d
+    # Prendre en compte les ServiceMonitor/PrometheusRule de TOUS les namespaces
+    # (airflow-dev, airflow-prod), pas seulement ceux du chart
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 100m, memory: 400Mi}
+      limits: {memory: 1Gi}
+
+grafana:
+  admin:
+    existingSecret: grafana-admin     # créé par External Secrets
+    userKey: admin-user
+    passwordKey: admin-password
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+
+kube-state-metrics:
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+
+# Composants du control-plane non exposés dans k3d
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+kubeEtcd: {enabled: false}

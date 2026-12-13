@@ -17,11 +17,8 @@ config:
   dag_processor:
     # PROD suit "main" : un DAG n'arrive en prod qu'après PR develop -> main
     # avec la CI verte (branch protection).
-    dag_bundle_config_list: >-
-      [{"name": "dags",
-        "classpath": "airflow.providers.git.bundles.git.GitDagBundle",
-        "kwargs": {"repo_url": "https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git",
-                   "tracking_ref": "main", "subdir": "dags", "refresh_interval": 300}}]
+    # UNE SEULE LIGNE obligatoire : le chart recopie la valeur telle quelle dans airflow.cfg
+    dag_bundle_config_list: '[{"name": "dags", "classpath": "airflow.providers.git.bundles.git.GitDagBundle", "kwargs": {"repo_url": "https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git", "tracking_ref": "main", "subdir": "dags", "refresh_interval": 300}}]'
 
 scheduler:
   resources:

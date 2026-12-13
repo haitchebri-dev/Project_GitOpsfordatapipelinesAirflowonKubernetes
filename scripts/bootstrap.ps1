@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # Reconstruit TOUTE la plateforme depuis Git, en une commande (Windows) :
 #     powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 # Prérequis : Docker Desktop démarré, k3d, kubectl, helm, python dans le PATH.

@@ -1,0 +1,30 @@
+# Secrets locaux (générés par scripts/seed_secrets.py) — NE JAMAIS COMMITER
+.secrets/
+.env
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Airflow / dbt / Dagster en local
+.airflow/
+airflow.cfg
+airflow.db
+logs/
+dags/dbt/nyc_taxi/target/
+dags/dbt/nyc_taxi/logs/
+.dbt-venv/
+dagster_home/
+.tmp_dagster_home*/
+
+# Divers
+.idea/
+.vscode/
+*.log
+
+# Fichiers d instructions des zips de répartition (ne pas commiter)
+_INSTRUCTIONS*.md

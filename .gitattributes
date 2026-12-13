@@ -1,0 +1,4 @@
+# Fins de ligne LF dans le dépôt (scripts bash et YAML lus par Linux/Kubernetes)
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.parquet binary

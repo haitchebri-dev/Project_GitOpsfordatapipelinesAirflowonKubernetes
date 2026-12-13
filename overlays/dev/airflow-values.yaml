@@ -17,8 +17,5 @@ config:
   dag_processor:
     # DEV suit la branche "develop" : chaque merge dans develop arrive en dev.
     # Chaque DagRun enregistre le commit utilisé (bundle_version).
-    dag_bundle_config_list: >-
-      [{"name": "dags",
-        "classpath": "airflow.providers.git.bundles.git.GitDagBundle",
-        "kwargs": {"repo_url": "https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git",
-                   "tracking_ref": "develop", "subdir": "dags", "refresh_interval": 60}}]
+    # UNE SEULE LIGNE obligatoire : le chart recopie la valeur telle quelle dans airflow.cfg
+    dag_bundle_config_list: '[{"name": "dags", "classpath": "airflow.providers.git.bundles.git.GitDagBundle", "kwargs": {"repo_url": "https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git", "tracking_ref": "develop", "subdir": "dags", "refresh_interval": 60}}]'

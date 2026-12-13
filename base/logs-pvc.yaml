@@ -1,0 +1,12 @@
+# Logs des tâches partagés entre scheduler, api-server et pods workers.
+# k3d (1 nœud, provisioner local-path) : ReadWriteOnce suffit car tous les pods
+# tournent sur le même nœud.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airflow-logs
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi

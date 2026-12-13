@@ -1,0 +1,24 @@
+# Valeurs Helm spécifiques à DEV (fusionnées après base/airflow-values.yaml)
+images:
+  airflow:
+    tag: "3.2.2-1"
+
+# (la liste "env" remplace celle de base : tout mettre ici)
+env:
+  - name: ENVIRONMENT
+    value: dev
+  # Connexion Git du DAG bundle (dépôt public : pas de jeton).
+  # Dépôt privé : mettre un jeton GitHub dans le magasin de secrets et
+  # l'injecter via "secret:" au lieu de cette ligne.
+  - name: AIRFLOW_CONN_GIT_DEFAULT
+    value: '{"conn_type": "git"}'
+
+config:
+  dag_processor:
+    # DEV suit la branche "develop" : chaque merge dans develop arrive en dev.
+    # Chaque DagRun enregistre le commit utilisé (bundle_version).
+    dag_bundle_config_list: >-
+      [{"name": "dags",
+        "classpath": "airflow.providers.git.bundles.git.GitDagBundle",
+        "kwargs": {"repo_url": "https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git",
+                   "tracking_ref": "develop", "subdir": "dags", "refresh_interval": 60}}]

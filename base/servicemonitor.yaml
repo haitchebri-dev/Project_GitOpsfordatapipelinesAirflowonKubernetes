@@ -1,0 +1,15 @@
+# Prometheus scrape l'exporter StatsD d'Airflow (port 9102)
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: airflow-statsd
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  selector:
+    matchLabels:
+      tier: airflow
+      component: statsd
+  endpoints:
+    - port: statsd-scrape
+      interval: 15s

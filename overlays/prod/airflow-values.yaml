@@ -1,0 +1,29 @@
+# Valeurs Helm spécifiques à PROD (fusionnées après base/airflow-values.yaml)
+images:
+  airflow:
+    tag: "3.2.2-1"
+
+# (la liste "env" remplace celle de base : tout mettre ici)
+env:
+  - name: ENVIRONMENT
+    value: prod
+  # Connexion Git du DAG bundle (dépôt public : pas de jeton).
+  # Dépôt privé : mettre un jeton GitHub dans le magasin de secrets et
+  # l'injecter via "secret:" au lieu de cette ligne.
+  - name: AIRFLOW_CONN_GIT_DEFAULT
+    value: '{"conn_type": "git"}'
+
+config:
+  dag_processor:
+    # PROD suit "main" : un DAG n'arrive en prod qu'après PR develop -> main
+    # avec la CI verte (branch protection).
+    dag_bundle_config_list: >-
+      [{"name": "dags",
+        "classpath": "airflow.providers.git.bundles.git.GitDagBundle",
+        "kwargs": {"repo_url": "https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git",
+                   "tracking_ref": "main", "subdir": "dags", "refresh_interval": 300}}]
+
+scheduler:
+  resources:
+    requests: {cpu: "250m", memory: "512Mi"}
+    limits:   {cpu: "1500m", memory: "1536Mi"}

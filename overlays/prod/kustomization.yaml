@@ -7,5 +7,4 @@ resources:
   - ../../base
 
 patches:
-  - path: patch-configmap.yaml
   - path: patch-external-secret.yaml

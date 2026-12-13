@@ -1,0 +1,70 @@
+# Postgres de l'environnement : base "airflow" (métadonnées) + base "warehouse"
+# (données du pipeline, modèles dbt). Mot de passe : Secret airflow-secrets.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airflow-postgres-init
+data:
+  01-warehouse.sql: |
+    CREATE DATABASE warehouse OWNER airflow;
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airflow-postgres
+  labels: {app: airflow-postgres}
+spec:
+  selector: {app: airflow-postgres}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: airflow-postgres
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  serviceName: airflow-postgres
+  replicas: 1
+  selector:
+    matchLabels: {app: airflow-postgres}
+  template:
+    metadata:
+      labels: {app: airflow-postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - {name: POSTGRES_USER, value: airflow}
+            - {name: POSTGRES_DB, value: airflow}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: airflow-secrets, key: postgres-password}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "airflow", "-d", "airflow"]
+            periodSeconds: 5
+          resources:
+            requests: {cpu: "100m", memory: "256Mi"}
+            limits:   {cpu: "1000m", memory: "768Mi"}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d}
+      volumes:
+        - name: init
+          configMap: {name: airflow-postgres-init}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

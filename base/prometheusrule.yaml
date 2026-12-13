@@ -1,0 +1,42 @@
+# Alertes Airflow. Airflow 3 a supprimé les "SLA miss" d'Airflow 2 : on définit
+# donc les SLA côté observabilité, sur la durée des DagRuns.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: airflow-alerts
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: airflow-sla
+      rules:
+        # SLA par DAG (secondes). Ajouter une ligne par DAG critique.
+        - record: airflow:dag_sla_seconds
+          expr: vector(600)
+          labels: {dag_id: nyc_taxi_ingest}
+        - record: airflow:dag_sla_seconds
+          expr: vector(300)
+          labels: {dag_id: nyc_taxi_dbt}
+        - record: airflow:dag_sla_seconds
+          expr: vector(60)
+          labels: {dag_id: sla_demo}
+        - alert: AirflowDagRunSlaMiss
+          expr: |
+            max by (namespace, dag_id) (airflow_dagrun_duration{quantile="0.99"})
+              > on (dag_id) group_left max by (dag_id) (airflow:dag_sla_seconds)
+          labels: {severity: warning}
+          annotations:
+            summary: "SLA dépassé pour {{ $labels.dag_id }} ({{ $labels.namespace }})"
+    - name: airflow-health
+      rules:
+        - alert: AirflowTaskFailures
+          expr: sum by (namespace) (increase(airflow_ti_failures[15m])) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: "Tâches en échec dans {{ $labels.namespace }}"
+        - alert: AirflowSchedulerDown
+          expr: sum by (namespace) (rate(airflow_scheduler_heartbeat[5m])) == 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: "Scheduler sans heartbeat dans {{ $labels.namespace }}"

@@ -1,80 +1,122 @@
-# Valeurs de base pour Airflow 3 avec KubernetesExecutor et DAG Bundles
+# =============================================================================
+# Valeurs Helm COMMUNES (dev + prod) — chart officiel apache-airflow 1.22.0
+# Les différences par environnement sont dans overlays/<env>/airflow-values.yaml
+# =============================================================================
 executor: KubernetesExecutor
+airflowVersion: "3.2.2"
 
 images:
   airflow:
-    repository: apache/airflow
-    tag: "3.0.0"
+    repository: airflow-gitops      # image construite depuis image/Dockerfile
+    tag: "3.2.2-1"                  # surchargé par environnement
     pullPolicy: IfNotPresent
 
-# Secrets injectés via External Secrets Operator (jamais en clair dans Git)
-webserverSecretKeySecretName: airflow-secrets
-fernetKeySecretName: airflow-secrets
-
+# ---------------------------------------------------------------- Secrets
+# Tous créés par External Secrets Operator dans le Secret "airflow-secrets"
+# (voir base/external-secret.yaml). Aucun secret en clair dans Git.
+fernetKeySecretName: airflow-secrets       # clé: fernet-key
+apiSecretKeySecretName: airflow-secrets    # clé: api-secret-key
+jwtSecretName: airflow-secrets             # clé: jwt-secret
 data:
-  metadataSecretName: airflow-secrets
+  metadataSecretName: airflow-secrets      # clé: connection
 
-# Configuration des DAG Bundles (Airflow 3) pour versionner chaque exécution
+# Connexion "warehouse" utilisée par les DAGs (injectée dans tous les pods, workers compris)
+secret:
+  - envName: AIRFLOW_CONN_WAREHOUSE
+    secretName: airflow-secrets
+    secretKey: warehouse-conn
+
+# Postgres du chart (bitnami) désactivé : on déploie notre propre Postgres
+# (base/postgres.yaml) avec un mot de passe venant d'External Secrets.
+postgresql:
+  enabled: false
+
+# ---------------------------------------------------------------- Argo CD
+# Pas de hooks Helm avec Argo CD : les Jobs deviennent des hooks Argo CD
+# recréés à chaque synchronisation.
+migrateDatabaseJob:
+  useHelmHooks: false
+  jobAnnotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+
+createUserJob:
+  useHelmHooks: false
+  jobAnnotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  # mot de passe admin lu depuis le Secret, pas écrit dans Git
+  env:
+    - name: ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: airflow-secrets
+          key: admin-password
+  args:
+    - "bash"
+    - "-c"
+    - 'exec airflow users create -r Admin -u admin -e admin@example.com -f admin -l user -p "$ADMIN_PASSWORD"'
+
+# ---------------------------------------------------------------- Config Airflow
 config:
   core:
-    executor: KubernetesExecutor
     load_examples: "False"
   dag_processor:
-    dag_bundle_config_list: '[{"name": "dags-folder", "classpath": "airflow.dag_processing.bundles.local.LocalDagBundle", "kwargs": {"path": "/opt/airflow/dags/repo/dags"}}]'
+    # dag_bundle_config_list : défini par environnement (branche suivie différente)
+    refresh_interval: 60
+  kubernetes_executor:
+    delete_worker_pods: "True"
+    delete_worker_pods_on_failure: "False"   # garder les pods en échec pour le debug
   metrics:
     statsd_on: "True"
-    statsd_host: "airflow-statsd"
-    statsd_port: "9125"
-    statsd_prefix: "airflow"
 
-# Synchronisation Git des DAGs via le sidecar git-sync
+# Logs persistants (les pods workers sont éphémères avec KubernetesExecutor).
+# PVC créé par base/logs-pvc.yaml ; cluster k3d à 1 nœud -> ReadWriteOnce suffit.
+logs:
+  persistence:
+    enabled: true
+    existingClaim: airflow-logs
+
+# On n'utilise ni git-sync ni volume de DAGs : les DAGs viennent du GitDagBundle.
 dags:
   gitSync:
-    enabled: true
-    repo: https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git
-    branch: main
-    rev: HEAD
-    subPath: ""
-    wait: 30
+    enabled: false
+  persistence:
+    enabled: false
 
-# Ressources allégées par défaut (adaptée au cluster local k3d)
+# ---------------------------------------------------------------- Ressources (k3d local)
 scheduler:
   replicas: 1
   resources:
-    requests:
-      cpu: "250m"
-      memory: "512Mi"
-    limits:
-      cpu: "1000m"
-      memory: "1Gi"
+    requests: {cpu: "200m", memory: "512Mi"}
+    limits:   {cpu: "1000m", memory: "1Gi"}
 
-webserver:
+apiServer:
   replicas: 1
   resources:
-    requests:
-      cpu: "250m"
-      memory: "512Mi"
-    limits:
-      cpu: "1000m"
-      memory: "1Gi"
+    requests: {cpu: "200m", memory: "512Mi"}
+    limits:   {cpu: "1000m", memory: "1Gi"}
 
 dagProcessor:
   enabled: true
   replicas: 1
-
-triggerer:
-  enabled: true
-  replicas: 1
-
-workers:
-  replicas: 0
   resources:
-    requests:
-      cpu: "250m"
-      memory: "512Mi"
-    limits:
-      cpu: "1000m"
-      memory: "1Gi"
+    requests: {cpu: "100m", memory: "384Mi"}
+    limits:   {cpu: "1000m", memory: "1Gi"}
 
+# Pas d'opérateur "deferrable" dans nos DAGs : économise ~300 Mo par environnement
+triggerer:
+  enabled: false
+
+# Pods de tâches (KubernetesExecutor)
+workers:
+  resources:
+    requests: {cpu: "200m", memory: "384Mi"}
+    limits:   {cpu: "1000m", memory: "1Gi"}
+
+# Métriques : StatsD exporter -> scrapé par Prometheus (base/servicemonitor.yaml)
 statsd:
   enabled: true
+
+cleanup:
+  enabled: false

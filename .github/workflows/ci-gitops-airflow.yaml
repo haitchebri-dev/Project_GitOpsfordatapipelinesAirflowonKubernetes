@@ -11,6 +11,12 @@ on:
   pull_request:
     branches: [develop, main]
 
+# "shell: bash" active pipefail : sans lui, une erreur de `helm template` dans
+# `helm template ... | kubeconform` était masquée et le job restait vert.
+defaults:
+  run:
+    shell: bash
+
 env:
   AIRFLOW_VERSION: "3.2.2"
   PYTHON_VERSION: "3.12"

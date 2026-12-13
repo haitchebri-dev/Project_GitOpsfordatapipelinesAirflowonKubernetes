@@ -1,0 +1,35 @@
+name: Promouvoir dev -> prod
+
+# Promotion = pull request develop -> main.
+# Une fois fusionnée (CI verte + relecture), Argo CD synchronise airflow-prod
+# et le GitDagBundle de prod passe au nouveau commit de main.
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Pourquoi promouvoir ?"
+        required: true
+        default: "Validé en dev"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  open-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ouvrir (ou retrouver) la PR de promotion
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          CHANGES=$(git log --oneline origin/main..origin/develop | head -50)
+          if [ -z "$CHANGES" ]; then echo "Rien à promouvoir"; exit 0; fi
+          EXISTING=$(gh pr list --base main --head develop --state open --json number -q '.[0].number')
+          if [ -n "$EXISTING" ]; then echo "PR déjà ouverte : #$EXISTING"; exit 0; fi
+          gh pr create --base main --head develop \
+            --title "Promotion dev -> prod ($(date +%Y-%m-%d))" \
+            --body "$(printf 'Raison : %s\n\nCommits promus :\n```\n%s\n```' "${{ inputs.reason }}" "$CHANGES")"

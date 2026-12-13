@@ -106,3 +106,15 @@ Pour passer à un vrai Vault ou à AWS Secrets Manager, seul `platform/secret-st
 - L'image est importée dans k3d (`k3d image import`) au lieu d'être poussée dans un registre. Changer le tag d'image demande donc de relancer le bootstrap.
 - Argo CD lui-même est installé par helm dans le bootstrap. Il n'est pas autogéré par GitOps : c'est possible, mais ça complique le bootstrap.
 - Les 2 environnements et le monitoring demandent environ 10 Go de RAM. Pour une machine de 8 Go, retirer temporairement `argocd/apps/40-airflow-prod.yaml`.
+- Les données NYC TLC brutes contiennent des distances aberrantes (plusieurs milliers de miles), qui faussent `avg_distance_mi` certains jours. Amélioration possible : un filtre `trip_distance < 100` dans `stg_green_trips` et un test dbt.
+
+## 10. Retour d'expérience : incidents du premier déploiement
+
+Deux erreurs ont été trouvées au premier déploiement réel. Chacune a été corrigée par le flux GitOps normal : branche, PR, CI verte, approbation du binôme, merge, puis application automatique par Argo CD. Chacune est aujourd'hui couverte par un test.
+
+| # | Symptôme | Cause | Correctif | Garde-fou ajouté |
+|---|---|---|---|---|
+| 1 | `airflow-dev` et `airflow-prod` en *Unknown* : `YAML parse error on configmap.yaml` | `dag_bundle_config_list` écrit sur plusieurs lignes : le chart recopie la valeur telle quelle dans `airflow.cfg` | valeur sur une seule ligne (PR #2) | `tests/test_helm_values.py` ; `pipefail` en CI, car l'erreur de `helm template` était masquée par le pipe vers kubeconform |
+| 2 | Synchronisation bloquée : `waiting for healthy state of StatefulSet/airflow-postgres` | Postgres en vague -1 montait une ConfigMap restée en vague 0 : attente mutuelle | ConfigMap et Service en vague -1 (PR #3, puis back-merge de `main` vers `develop` en PR #4) | `tests/test_sync_waves.py`, qui vérifie qu'aucune ressource ne dépend d'une vague ultérieure |
+
+Leçon retenue : `helm template` et `kustomize build` vérifient chaque fichier séparément, mais pas l'**ordre** dans lequel Argo CD crée les ressources. Ces problèmes n'apparaissent qu'au premier déploiement réel, d'où l'intérêt d'un test qui vérifie les sync-waves.

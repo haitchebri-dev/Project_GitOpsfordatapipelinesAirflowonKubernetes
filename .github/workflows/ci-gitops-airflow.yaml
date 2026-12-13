@@ -1,41 +1,137 @@
 name: CI GitOps Airflow
 
+# Tourne sur chaque push et chaque pull request.
+# Branch protection (GitHub > Settings > Branches) sur "develop" et "main" :
+#   "Require status checks to pass" -> dag-tests, manifests
+# => un DAG cassé (import error, cycle, tags manquants) ne peut pas être fusionné,
+#    donc n'atteint jamais Argo CD ni la prod.
 on:
   push:
     branches: ["**"]
   pull_request:
-    branches: ["**"]
+    branches: [develop, main]
+
+env:
+  AIRFLOW_VERSION: "3.2.2"
+  PYTHON_VERSION: "3.12"
+  HELM_CHART_VERSION: "1.22.0"
 
 jobs:
-  test-and-validate:
+  dag-tests:
+    name: dag-tests
     runs-on: ubuntu-latest
-
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: warehouse
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AIRFLOW_HOME: ${{ github.workspace }}/.airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_FOLDER: ${{ github.workspace }}/dags
+      WAREHOUSE_URI: postgresql://ci:ci@localhost:5432/warehouse
+      DBT_BIN: ${{ github.workspace }}/.dbt-venv/bin/dbt
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
 
-      - name: Install Airflow and pytest
+      - name: Installer Airflow (même version que l'image) + dépendances des DAGs
         run: |
           python -m pip install --upgrade pip
-          pip install pytest "apache-airflow>=3.0.0"
+          pip install "apache-airflow==${AIRFLOW_VERSION}" -r image/requirements.txt pytest \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt"
 
-      - name: Run DAG integrity, unit and dry-run tests
-        env:
-          AIRFLOW__CORE__DAGS_FOLDER: ${{ github.workspace }}/dags
-          AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      - name: Installer dbt (venv séparé, comme dans l'image)
         run: |
-          airflow db migrate
-          pytest tests/test_dags_integrity.py -v
+          python -m venv .dbt-venv
+          .dbt-venv/bin/pip install "dbt-core==1.10.*" "dbt-postgres==1.10.*"
 
-      - name: Set up Kustomize
-        uses: imranismail/setup-kustomize@v2
+      - name: Base de métadonnées Airflow (SQLite, CI uniquement)
+        run: airflow db migrate
 
-      - name: Validate Kustomize overlays (dev & prod)
+      - name: "Tests : intégrité (imports, cycles, tags, retries), logique, dry run + dbt build"
+        run: pytest tests -v
+
+  manifests:
+    name: manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - uses: imranismail/setup-kustomize@v2
+
+      - name: Installer kubeconform
         run: |
-          if [ -d "overlays/dev" ]; then kustomize build overlays/dev > /dev/null; fi
-          if [ -d "overlays/prod" ]; then kustomize build overlays/prod > /dev/null; fi
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz
+          sudo mv kubeconform /usr/local/bin/
+
+      - name: Overlays Kustomize (dev, prod, plateforme)
+        run: |
+          for d in overlays/dev overlays/prod platform/secret-store platform/monitoring; do
+            echo "== $d"
+            kustomize build "$d" | kubeconform -strict -summary -ignore-missing-schemas \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          done
+
+      - name: Rendu du chart Airflow avec nos valeurs (dev, prod)
+        run: |
+          helm repo add apache-airflow https://airflow.apache.org
+          for env in dev prod; do
+            echo "== $env"
+            helm template airflow apache-airflow/airflow --version "$HELM_CHART_VERSION" \
+              -n "airflow-$env" -f base/airflow-values.yaml -f "overlays/$env/airflow-values.yaml" \
+              | kubeconform -strict -summary -ignore-missing-schemas
+          done
+
+      - name: Applications Argo CD
+        run: |
+          kubeconform -strict -summary -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            argocd/
+
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'image Airflow (sans la publier)
+        run: docker build -t airflow-gitops:ci image/
+      - name: Vérifier les outils dans l'image
+        run: |
+          docker run --rm airflow-gitops:ci bash -c \
+            'airflow version && python -c "import airflow.providers.git" && $DBT_BIN --version'
+
+  dagster-tests:
+    name: dagster-tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: warehouse}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      WAREHOUSE_URI: postgresql://ci:ci@localhost:5432/warehouse
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Installer Dagster
+        run: pip install -e "dagster_pipeline[test]"
+      - name: Tests Dagster (mêmes données, même dbt)
+        run: pytest dagster_pipeline/tests -v

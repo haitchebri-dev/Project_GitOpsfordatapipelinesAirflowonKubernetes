@@ -4,6 +4,9 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: airflow-postgres-init
+  annotations:
+    # même vague que la StatefulSet : elle doit exister AVANT que Postgres démarre
+    argocd.argoproj.io/sync-wave: "-1"
 data:
   01-warehouse.sql: |
     CREATE DATABASE warehouse OWNER airflow;
@@ -13,6 +16,8 @@ kind: Service
 metadata:
   name: airflow-postgres
   labels: {app: airflow-postgres}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   selector: {app: airflow-postgres}
   ports:

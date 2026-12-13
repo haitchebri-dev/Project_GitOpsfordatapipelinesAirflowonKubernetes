@@ -1,0 +1,19 @@
+name: nyc_taxi
+version: "1.0.0"
+config-version: 2
+
+flags:
+  send_anonymous_usage_stats: false
+profile: nyc_taxi
+
+model-paths: ["models"]
+test-paths: ["tests"]
+
+models:
+  nyc_taxi:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

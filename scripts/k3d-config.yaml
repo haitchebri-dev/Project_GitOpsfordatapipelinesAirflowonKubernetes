@@ -1,0 +1,12 @@
+# Cluster local : 1 seul nœud (les logs Airflow utilisent un volume ReadWriteOnce)
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: airflow-gitops
+servers: 1
+agents: 0
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik      # pas d'ingress : on utilise kubectl port-forward
+        nodeFilters: [server:*]

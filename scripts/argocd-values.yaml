@@ -1,0 +1,25 @@
+# Installation d'Argo CD par le bootstrap (helm). Tout le reste est géré par Argo CD.
+configs:
+  params:
+    server.insecure: true            # accès local via port-forward en http
+  cm:
+    timeout.reconciliation: 60s      # Argo CD relit Git toutes les 60 s
+    # Santé des Applications enfants : nécessaire pour que les "sync-waves" de
+    # l'app-of-apps attendent qu'une vague soit Healthy avant la suivante.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil then
+        if obj.status.health ~= nil then
+          hs.status = obj.status.health.status
+          if obj.status.health.message ~= nil then
+            hs.message = obj.status.health.message
+          end
+        end
+      end
+      return hs
+dex:
+  enabled: false
+notifications:
+  enabled: false

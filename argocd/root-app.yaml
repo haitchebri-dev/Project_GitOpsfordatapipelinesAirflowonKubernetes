@@ -1,0 +1,19 @@
+# App-of-apps : la SEULE ressource appliquée à la main (par le bootstrap).
+# Elle crée toutes les autres Applications listées dans argocd/apps/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git
+    targetRevision: main
+    path: argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

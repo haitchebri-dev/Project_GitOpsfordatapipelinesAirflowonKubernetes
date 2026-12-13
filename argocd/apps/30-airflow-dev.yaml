@@ -1,0 +1,37 @@
+# Airflow DEV : suit la branche "develop".
+# Source 1 : chart Helm officiel  | Source 2 : nos fichiers de valeurs
+# Source 3 : overlay Kustomize (Postgres, ExternalSecret, logs, monitoring)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: airflow-dev
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  sources:
+    - repoURL: https://airflow.apache.org
+      chart: airflow
+      targetRevision: 1.22.0
+      helm:
+        releaseName: airflow
+        valueFiles:
+          - $values/base/airflow-values.yaml
+          - $values/overlays/dev/airflow-values.yaml
+    - repoURL: https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git
+      targetRevision: develop
+      ref: values
+    - repoURL: https://github.com/haitchebri-dev/Project_GitOpsfordatapipelinesAirflowonKubernetes.git
+      targetRevision: develop
+      path: overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: airflow-dev
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]
+    retry:
+      limit: 10
+      backoff: {duration: 20s, factor: 2, maxDuration: 5m}
